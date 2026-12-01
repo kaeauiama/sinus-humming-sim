@@ -12,6 +12,7 @@ GitHub Pages：https://kaeauiama.github.io/sinus-humming-sim/
 |---|---|---|
 | [換気 3D](dist/hum-3d.html) | マイクで声の高さを取り、架空の頭の中で副鼻腔の換気を 3D で見る。上顎洞の中の空気の広がり方は、事前に回した 3D 流体計算の結果 | スマホ・パソコン（WebGL2）。マイクは https で |
 | [換気マップ](dist/hum-map.html) | 4 種類の副鼻腔 × 音の高さ。拡散、粘膜・粘液、倍音、鼻の NO の出方 | スマホ・パソコン |
+| [鼻の音のスペクトル](dist/nasal-spectrum.html) | ハミングの音のスペクトルに、副鼻腔の反共鳴の目安の帯（文献）と計算の形を重ねる。条件ごとの記録を端末の中に残して比べる | スマホ・パソコン。マイクは https で |
 | [統合版](dist/sinus3d-integrated.html) | 実際の上顎洞（NasalSeg P001）で 3D 流体計算 → NO モデル → 文献との照合 | パソコンの Chrome / Edge（WebGPU） |
 | [丸み検証](dist/verify-rounding.html) | 自然口の縁の丸みと換気 | パソコンの Chrome / Edge（WebGPU） |
 

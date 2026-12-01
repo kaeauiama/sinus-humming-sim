@@ -1,0 +1,568 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>鼻の音のスペクトル</title>
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="鼻の音">
+<style>
+  .viz-root {
+    color-scheme: light;
+    --surface-0: #f4f3f0; --surface-1: #fcfcfb; --border: #e2e0da;
+    --text-primary: #0b0b0b; --text-secondary: #52514e; --text-muted: #7a7974;
+    --grid: #ebe9e4; --axis: #b9b7b0;
+    --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100;
+    --band: rgba(42, 120, 214, 0.08); --accent: #2a78d6; --danger: #c4422b;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) .viz-root {
+      color-scheme: dark;
+      --surface-0: #111110; --surface-1: #1a1a19; --border: #2e2e2b;
+      --text-primary: #f0efec; --text-secondary: #c3c2b7; --text-muted: #8f8e86;
+      --grid: #2a2a27; --axis: #55544f;
+      --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
+      --band: rgba(57, 135, 229, 0.12); --accent: #3987e5; --danger: #e0664f;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body.viz-root { background: var(--surface-0); color: var(--text-primary);
+    font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; line-height: 1.6;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  main { max-width: 980px; margin: 0 auto; padding: 18px 16px 40px; }
+  h1 { font-size: 21px; margin: 4px 0 2px; }
+  .lede { color: var(--text-secondary); font-size: 14px; margin: 0 0 14px; }
+  h2 { font-size: 15px; margin: 0 0 2px; }
+  .sub { color: var(--text-muted); font-size: 12px; margin: 0 0 8px; }
+  .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin-bottom: 12px; }
+  .warn { border-left: 4px solid var(--s4); }
+  .chart { position: relative; width: 100%; }
+  .chart canvas { display: block; width: 100%; touch-action: pan-y; }
+  .tip { position: absolute; pointer-events: none; background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; font-size: 12px; white-space: nowrap; box-shadow: 0 4px 14px rgba(0,0,0,.12); display: none; z-index: 5; font-variant-numeric: tabular-nums; }
+  .tip .m { color: var(--text-secondary); }
+  .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--text-secondary); margin: 6px 0 0; }
+  .legend .dash { display: inline-block; width: 16px; border-top: 2px dashed; margin-right: 6px; vertical-align: 3px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { text-align: left; padding: 6px 6px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--text-muted); font-weight: 500; font-size: 11px; }
+  td.num, th.num { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+  .tablewrap { overflow-x: auto; }
+  .note { font-size: 12px; color: var(--text-secondary); }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+  button, select, input[type=text] { font: inherit; font-size: 14px; color: var(--text-primary); background: var(--surface-0); border: 1px solid var(--border); border-radius: 8px; padding: 7px 12px; }
+  button { cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.rec { background: var(--danger); border-color: var(--danger); color: #fff; }
+  button:disabled { opacity: .45; cursor: default; }
+  input[type=text] { flex: 1 1 160px; min-width: 0; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { font-size: 12px; padding: 3px 10px; border-radius: 999px; }
+  .meter { height: 6px; background: var(--grid); border-radius: 3px; overflow: hidden; flex: 1 1 80px; min-width: 60px; }
+  .meter > div { height: 100%; width: 0; background: var(--s3); }
+  .big { font-size: 22px; font-variant-numeric: tabular-nums; font-weight: 600; }
+  .big small { font-size: 12px; color: var(--text-muted); margin-left: 2px; font-weight: 400; }
+  .stat { font-size: 13px; color: var(--text-secondary); }
+  .inv-row { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+  .inv-row .meta { font-size: 11px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+  .inv-row button { padding: 2px 9px; font-size: 12px; }
+  label.ck { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-secondary); }
+  details summary { cursor: pointer; font-size: 13px; color: var(--text-secondary); }
+  .empty { font-size: 13px; color: var(--text-muted); padding: 8px 0; }
+  ol.how { margin: 4px 0 0; padding-left: 20px; font-size: 13px; color: var(--text-secondary); }
+</style>
+</head>
+<body class="viz-root">
+<main>
+  <h1>鼻の音のスペクトル</h1>
+  <p class="lede">口を閉じたハミング（「んー」）の音は、ほとんどが鼻の穴から出ます。その音を周波数ごとの強さ（スペクトル）にして、副鼻腔の共鳴の目安の帯といっしょに表示します。条件を変えて録った結果を、この端末の中に記録して見比べられます。</p>
+
+  <div class="card warn">
+    <p class="note" style="margin:0"><b>これは音の物理を見るための道具で、副鼻腔が開いているか、病気かどうかを判断するものではありません。</b>計算では、上顎洞の自然口（洞の入り口）が開いていると、洞の共鳴から上（目安 500〜1300 Hz）の音が 4〜6 dB 弱まります。ただ、鼻づまりでも同じくらいの大きさで変わり、録り方のばらつきも同じくらいあります（results/nasal_spectrum.md）。</p>
+  </div>
+
+  <div class="card">
+    <h2>録る</h2>
+    <p class="sub">マイクの音は端末の中だけで解析します。音そのものは保存も送信もしません（保存するのはスペクトルの数値だけ）。</p>
+    <ol class="how">
+      <li>スマホ（マイク）を鼻の前 10 cm くらいに置く。毎回同じ距離・同じ向きにする。</li>
+      <li>口を閉じて「んー」。低い声から高い声へ、ゆっくり上げる（サイレンのように、録る時間いっぱいで 1 往復くらい）。高さを動かすと、いろいろな周波数の強さが拾えます。</li>
+      <li>同じ条件で 3 回くらい録ると、取り直しのばらつきが分かります。</li>
+    </ol>
+    <div class="row">
+      <button id="bMic" class="primary">マイクを使う</button>
+      <select id="dur" aria-label="録る長さ"><option value="3">3 秒</option><option value="5" selected>5 秒</option><option value="8">8 秒</option></select>
+      <button id="bRec" class="rec" disabled>録る</button>
+      <span id="fakeBox" style="display:none"><select id="fakeMode" aria-label="模擬の音"><option value="open">模擬：自然口あり</option><option value="closed">模擬：自然口なし</option><option value="cong">模擬：鼻づまり</option></select></span>
+    </div>
+    <div class="row">
+      <span class="big" id="pv">—<small>Hz</small></span>
+      <div class="meter" title="音の大きさ"><div id="lv"></div></div>
+      <span class="stat" id="pstat">マイクは停止中</span>
+    </div>
+    <p class="note" id="micNote"></p>
+    <div class="chart" id="cLive"><canvas></canvas><div class="tip"></div></div>
+    <div class="legend" id="lgLive"></div>
+    <div id="saveBox" style="display:none">
+      <div class="row"><span class="stat" id="recInfo"></span></div>
+      <div class="chips" id="chips"></div>
+      <div class="row">
+        <input type="text" id="label" placeholder="条件の名前（例：ふつう、鼻がつまっている）" maxlength="40">
+        <button id="bSave" class="primary">記録する</button>
+        <button id="bDiscard">捨てる</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>記録（この端末のブラウザの中）</h2>
+    <p class="sub">チェックしたものを重ねて表示します。録った大きさの違いは、低い帯（150〜400 Hz）の平均でそろえています。この帯は、洞でも鼻づまりでもあまり変わらない、と計算で出た帯です。</p>
+    <div id="inv"></div>
+    <div class="chart" id="cInv" style="margin-top:8px"><canvas></canvas><div class="tip"></div></div>
+    <div class="legend" id="lgInv"></div>
+    <div class="row">
+      <label class="ck"><input type="checkbox" id="smooth" checked> なめらかにする（1/5 オクターブ）</label>
+      <label class="ck"><input type="checkbox" id="norm" checked> 低い帯でそろえる</label>
+    </div>
+    <div class="row">
+      <button id="bExport">書き出す（JSON）</button>
+      <label class="ck"><button id="bImportBtn">読み込む</button><input type="file" id="fImport" accept="application/json,.json" style="display:none"></label>
+    </div>
+    <p class="note" id="storeNote"></p>
+  </div>
+
+  <div class="card">
+    <h2>条件どうしの差</h2>
+    <p class="sub">同じ名前の記録は平均します。A − B が正なら、A のほうがその周波数で強い。点線は計算（1 次元の声道・鼻腔のモデル、架空の洞）で、形を見る目安です。</p>
+    <div class="row">
+      <label class="ck">A <select id="selA"></select></label>
+      <label class="ck">B <select id="selB"></select></label>
+    </div>
+    <div class="chart" id="cDiff"><canvas></canvas><div class="tip"></div></div>
+    <div class="legend" id="lgDiff"></div>
+    <div class="tablewrap" style="margin-top:8px"><table id="tDiff"></table></div>
+    <p class="note" id="diffNote"></p>
+  </div>
+
+  <div class="card">
+    <h2>目安の帯について</h2>
+    <p class="note">副鼻腔は、細い入り口（自然口）の先に空気の部屋がある「ヘルムホルツ共鳴器」として働きます。共鳴の周波数では、鼻腔を通る音が洞に吸い取られ、鼻から出る音に谷（反共鳴）ができます。</p>
+    <div class="tablewrap"><table>
+      <tr><th>洞</th><th class="num">反共鳴の範囲</th><th>出典</th></tr>
+      <tr><td>上顎洞</td><td class="num">400〜1100 Hz</td><td>Dang &amp; Honda 1996（3 人、鼻の中にマイク。左右で違う）</td></tr>
+      <tr><td>前頭洞</td><td class="num">630〜2060 Hz</td><td>同上</td></tr>
+      <tr><td>蝶形骨洞</td><td class="num">750〜1900 Hz</td><td>同上</td></tr>
+      <tr><td>上顎洞（架空の洞のモデル）</td><td class="num">約 525 Hz</td><td>このプロジェクトの換気 3D と同じ形（12.75 mL、自然口 2.8 mm）</td></tr>
+    </table></div>
+    <p class="note">帯は人によって大きく違い、重なってもいます。グラフの帯に谷があっても、それがどの洞かは分かりません。Dang JA, Honda K. J Acoust Soc Am 1996;100:3374–3383, doi:10.1121/1.416978。</p>
+  </div>
+  <p class="note">sinus-humming-sim（コード MIT、文章 CC BY 4.0）。計算の詳細は results/nasal_spectrum.md と tools/nasal_spectrum.py。</p>
+</main>
+
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+const qs = new URLSearchParams(location.search);
+
+// ---------- frequency grid: 1/24 octave from 80 Hz (126 points, to ~2960 Hz) ----------
+const N = 126, FMIN = 80, GF = Array.from({ length: N }, (_, i) => FMIN * 2 ** (i / 24));
+const NORM_LO = 150, NORM_HI = 400;
+// model: change of the sound radiated from the nose (dB), tools/nasal_spectrum.py, Q 4, same grid (null above 2 kHz)
+const MODEL = {
+  closed: [-0.1,-0.1,-0.1,-0.1,-0.2,-0.2,-0.2,-0.2,-0.2,-0.2,-0.2,-0.2,-0.3,-0.3,-0.3,-0.3,-0.3,-0.4,-0.4,-0.4,-0.4,-0.5,-0.5,-0.5,-0.6,-0.6,-0.6,-0.7,-0.7,-0.8,-0.8,-0.9,-0.9,-1.0,-1.0,-1.0,-1.0,-1.1,-1.0,-1.0,-0.9,-0.7,-0.6,-0.3,-0.1,0.1,0.3,0.5,0.6,0.7,0.8,0.8,0.8,0.7,0.6,0.6,0.5,0.5,0.5,0.6,0.8,1.3,2.0,3.0,4.1,4.9,5.5,5.8,5.7,5.6,5.3,5.1,5.0,4.8,4.7,4.6,4.5,4.5,4.4,4.4,4.4,4.4,4.4,4.5,4.5,4.6,4.7,4.8,4.9,5.1,5.3,5.6,5.8,5.8,5.7,5.0,3.8,2.1,0.3,-1.3,-2.2,-2.5,-2.5,-2.2,-1.9,-1.6,-1.2,-1.0,-0.7,-0.4,-0.2,0.0,null,null,null,null,null,null,null,null,null,null,null,null,null,null],
+  cong: [-0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.2,0.2,0.2,0.2,0.2,0.2,0.3,0.3,0.3,0.3,0.3,0.2,0.2,0.1,0.0,-0.1,-0.3,-0.5,-0.7,-0.9,-1.1,-1.3,-1.5,-1.6,-1.7,-1.7,-1.7,-1.7,-1.6,-1.6,-1.5,-1.4,-1.3,-1.2,-1.2,-1.2,-1.2,-1.3,-1.5,-1.8,-2.2,-2.5,-2.8,-2.9,-3.0,-3.1,-3.2,-3.3,-3.4,-3.4,-3.5,-3.5,-3.4,-3.4,-3.4,-3.4,-3.4,-3.4,-3.4,-3.4,-3.4,-3.5,-3.5,-3.6,-3.7,-3.8,-3.9,-4.0,-4.2,-4.4,-4.6,-4.9,-5.1,-5.4,-5.6,-5.7,-5.5,-4.7,-3.3,-1.3,0.7,2.2,2.9,3.0,2.7,2.4,1.9,1.6,1.2,0.8,null,null,null,null,null,null,null,null,null,null,null,null,null,null],
+};
+const BANDS = [
+  { name: '上顎洞', lo: 400, hi: 1100, lane: 0 },
+  { name: '前頭洞', lo: 630, hi: 2060, lane: 1 },
+  { name: '蝶形骨洞', lo: 750, hi: 1900, lane: 2 },
+];
+const TABLE_BANDS = [[150, 400], [400, 700], [700, 1100], [1100, 1500], [1500, 2000]];
+
+const css = n => getComputedStyle(document.body).getPropertyValue(n).trim();
+const palette = () => [css('--s1'), css('--s2'), css('--s3'), css('--s4')];
+const fmtHz = f => f >= 1000 ? (f / 1000).toFixed(f >= 2000 ? 1 : 2).replace(/0$/, '') + ' kHz' : Math.round(f) + ' Hz';
+
+// ---------- storage (this browser only; export for anything to keep) ----------
+const KEY = 'nasalSpectrum.v1';
+let store = [];
+function loadStore() {
+  try { const s = localStorage.getItem(KEY); store = s ? JSON.parse(s) : []; if (!Array.isArray(store)) store = []; }
+  catch (e) { store = []; $('storeNote').textContent = 'このブラウザでは記録を残せません（プライベートモードなど）。書き出しを使ってください。'; }
+}
+function saveStore() {
+  try { localStorage.setItem(KEY, JSON.stringify(store)); return true; }
+  catch (e) { $('storeNote').textContent = '記録を保存できませんでした。書き出しで手元に残してください。'; return false; }
+}
+
+// ---------- spectrum helpers ----------
+function smoothDb(db) {          // power average over +-2 grid points (about 1/5 octave)
+  return db.map((v, i) => {
+    if (v == null) return null;
+    let s = 0, n = 0;
+    for (let k = i - 2; k <= i + 2; k++) if (k >= 0 && k < N && db[k] != null) { s += 10 ** (db[k] / 10); n++; }
+    return 10 * Math.log10(s / n);
+  });
+}
+function normOffset(db) {
+  let s = 0, n = 0;
+  for (let i = 0; i < N; i++) if (GF[i] >= NORM_LO && GF[i] <= NORM_HI && db[i] != null) { s += db[i]; n++; }
+  return n ? s / n : 0;
+}
+function prep(db) {
+  let y = $('smooth').checked ? smoothDb(db) : db.slice();
+  if ($('norm').checked) { const o = normOffset(y); y = y.map(v => v == null ? null : v - o); }
+  return y;
+}
+function bandMean(y, lo, hi) {
+  let s = 0, n = 0;
+  for (let i = 0; i < N; i++) if (GF[i] >= lo && GF[i] < hi && y[i] != null && isFinite(y[i])) { s += y[i]; n++; }
+  return n ? s / n : null;
+}
+
+// ---------- chart ----------
+function makeChart(id, opts) {
+  const box = $(id), cv = box.querySelector('canvas'), tip = box.querySelector('.tip');
+  const ch = { series: [], opts, hover: -1 };
+  const H = opts.height || 250, PAD = { l: 40, r: 64, t: opts.lanes ? 40 : 10, b: 26 };
+  const X0 = Math.log(opts.fmin || 100), X1 = Math.log(opts.fmax || 2500);
+  function geom() { const w = box.clientWidth; return { w, h: H, x: f => PAD.l + (Math.log(f) - X0) / (X1 - X0) * (w - PAD.l - PAD.r) }; }
+  function draw() {
+    const g = geom(), dpr = window.devicePixelRatio || 1;
+    cv.width = g.w * dpr; cv.height = g.h * dpr; cv.style.height = g.h + 'px';
+    const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, g.w, g.h);
+    // y range
+    let lo = Infinity, hi = -Infinity;
+    for (const s of ch.series) for (let i = 0; i < N; i++) {
+      const v = s.y[i]; if (v == null || !isFinite(v) || GF[i] < Math.exp(X0) || GF[i] > Math.exp(X1)) continue;
+      const a = s.band ? v - s.band[i] : v, b = s.band ? v + s.band[i] : v; lo = Math.min(lo, a); hi = Math.max(hi, b);
+    }
+    if (opts.yFixed) { lo = Math.min(lo, opts.yFixed[0]); hi = Math.max(hi, opts.yFixed[1]); }
+    if (!isFinite(lo)) { lo = opts.yFixed ? opts.yFixed[0] : -60; hi = opts.yFixed ? opts.yFixed[1] : 0; }
+    const step = (hi - lo) > 40 ? 10 : (hi - lo) > 16 ? 5 : 2;
+    lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step; if (hi === lo) hi = lo + step;
+    const y = v => PAD.t + (hi - v) / (hi - lo) * (g.h - PAD.t - PAD.b);
+    ch.y = y; ch.g = g;
+    // maxillary band shading + lanes
+    c.fillStyle = css('--band'); c.fillRect(g.x(400), PAD.t, g.x(1100) - g.x(400), g.h - PAD.t - PAD.b);
+    if (opts.lanes) {
+      c.font = '10px system-ui, sans-serif'; c.textBaseline = 'middle';
+      for (const b of BANDS) {
+        const yy = 6 + b.lane * 11, xa = g.x(Math.max(b.lo, Math.exp(X0))), xb = g.x(Math.min(b.hi, Math.exp(X1)));
+        c.strokeStyle = css('--axis'); c.lineWidth = 3; c.beginPath(); c.moveTo(xa, yy); c.lineTo(xb, yy); c.stroke();
+        c.fillStyle = css('--text-muted'); c.textAlign = 'left'; c.fillText(b.name, xb + 4, yy);
+      }
+    }
+    if (opts.mark525) {
+      c.strokeStyle = css('--axis'); c.setLineDash([3, 3]); c.lineWidth = 1; c.beginPath(); c.moveTo(g.x(525), PAD.t); c.lineTo(g.x(525), g.h - PAD.b); c.stroke(); c.setLineDash([]);
+    }
+    // grid
+    c.strokeStyle = css('--grid'); c.lineWidth = 1; c.fillStyle = css('--text-muted'); c.font = '11px system-ui, sans-serif';
+    c.textAlign = 'right'; c.textBaseline = 'middle';
+    for (let v = lo; v <= hi + 1e-9; v += step) { c.beginPath(); c.moveTo(PAD.l, y(v)); c.lineTo(g.w - PAD.r, y(v)); c.stroke(); c.fillText(String(v), PAD.l - 5, y(v)); }
+    c.textAlign = 'center'; c.textBaseline = 'top';
+    for (const f of [100, 200, 300, 500, 700, 1000, 1500, 2000, 3000]) {
+      if (f < Math.exp(X0) - 1 || f > Math.exp(X1) + 1) continue;
+      c.beginPath(); c.moveTo(g.x(f), PAD.t); c.lineTo(g.x(f), g.h - PAD.b); c.stroke(); c.fillText(f >= 1000 ? f / 1000 + 'k' : String(f), g.x(f), g.h - PAD.b + 5);
+    }
+    c.textAlign = 'left'; c.fillText(opts.yLabel || 'dB', 2, g.h - PAD.b + 5);
+    if (opts.zero && lo < 0 && hi > 0) { c.strokeStyle = css('--axis'); c.beginPath(); c.moveTo(PAD.l, y(0)); c.lineTo(g.w - PAD.r, y(0)); c.stroke(); }
+    // series
+    const ends = [];
+    for (const s of ch.series) {
+      if (s.band) {
+        c.fillStyle = s.color; c.globalAlpha = 0.15; c.beginPath(); let started = false; const pts = [];
+        for (let i = 0; i < N; i++) { const v = s.y[i]; if (v == null || !isFinite(v) || GF[i] > Math.exp(X1) || GF[i] < Math.exp(X0)) continue; pts.push([g.x(GF[i]), y(v + s.band[i]), y(v - s.band[i])]); }
+        pts.forEach((p, k) => k ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); for (let k = pts.length - 1; k >= 0; k--) c.lineTo(pts[k][0], pts[k][2]);
+        if (pts.length) c.fill(); c.globalAlpha = 1;
+      }
+      c.strokeStyle = s.color; c.lineWidth = s.width || 2; c.setLineDash(s.dash ? [5, 4] : []); c.beginPath();
+      let pen = false, last = null;
+      for (let i = 0; i < N; i++) {
+        const v = s.y[i]; if (v == null || !isFinite(v) || GF[i] > Math.exp(X1) + 1 || GF[i] < Math.exp(X0) - 1) { pen = false; continue; }
+        const px = g.x(GF[i]), py = y(Math.max(lo, Math.min(hi, v)));
+        pen ? c.lineTo(px, py) : c.moveTo(px, py); pen = true; last = [px, py];
+      }
+      c.stroke(); c.setLineDash([]);
+      if (last && s.label !== false) ends.push({ y: last[1], x: last[0], text: s.short || s.name, color: s.color });
+    }
+    // direct labels at the line ends, nudged apart
+    ends.sort((a, b) => a.y - b.y);
+    for (let k = 1; k < ends.length; k++) if (ends[k].y - ends[k - 1].y < 12) ends[k].y = ends[k - 1].y + 12;
+    c.font = '11px system-ui, sans-serif'; c.textAlign = 'left'; c.textBaseline = 'middle';
+    for (const e of ends) { c.fillStyle = e.color; const t = e.text.length > 7 ? e.text.slice(0, 7) + '…' : e.text; c.fillText(t, e.x + 4, e.y); }
+    if (ch.hover >= 0) { c.strokeStyle = css('--axis'); c.beginPath(); c.moveTo(g.x(GF[ch.hover]), PAD.t); c.lineTo(g.x(GF[ch.hover]), g.h - PAD.b); c.stroke(); }
+  }
+  function move(ev) {
+    const r = cv.getBoundingClientRect(), px = ev.clientX - r.left, g = geom();
+    const f = Math.exp(X0 + (px - PAD.l) / (g.w - PAD.l - PAD.r) * (X1 - X0));
+    let i = Math.round(Math.log2(f / FMIN) * 24); i = Math.max(0, Math.min(N - 1, i));
+    if (!ch.series.length || px < PAD.l || px > g.w - PAD.r) { leave(); return; }
+    ch.hover = i; draw();
+    let html = `<div><b>${fmtHz(GF[i])}</b></div>`;
+    for (const s of ch.series) { const v = s.y[i]; if (v == null || !isFinite(v)) continue; html += `<div><span class="sw" style="background:${s.color}"></span><span class="m">${s.name}</span> ${(v > 0 && opts.zero ? '+' : '') + v.toFixed(1)} dB${s.band ? ' ±' + s.band[i].toFixed(1) : ''}</div>`; }
+    tip.innerHTML = html; tip.style.display = 'block';
+    const tw = tip.offsetWidth; tip.style.left = Math.min(g.w - tw - 4, Math.max(4, px + 12)) + 'px'; tip.style.top = '8px';
+  }
+  function leave() { ch.hover = -1; tip.style.display = 'none'; draw(); }
+  cv.addEventListener('pointermove', move); cv.addEventListener('pointerdown', move); cv.addEventListener('pointerleave', leave);
+  ch.draw = draw; ch.set = s => { ch.series = s; draw(); };
+  return ch;
+}
+const live = makeChart('cLive', { height: 250, lanes: true, fmin: 80, fmax: 2500, yLabel: 'dB' });
+const invC = makeChart('cInv', { height: 250, lanes: true, fmin: 100, fmax: 2500, yLabel: 'dB' });
+const diffC = makeChart('cDiff', { height: 250, lanes: false, fmin: 100, fmax: 2500, yLabel: 'dB', zero: true, yFixed: [-6, 6], mark525: true });
+function legend(id, items) {
+  $(id).innerHTML = items.map(it => it.dash ? `<span><span class="dash" style="border-color:${it.color}"></span>${it.name}</span>` : `<span><span class="sw" style="background:${it.color}"></span>${it.name}</span>`).join('');
+}
+
+// ---------- audio ----------
+let ac = null, an = null, fbuf = null, tbuf = null, micOn = false, smoothF = 0, binMap = null;
+let rec = null, lastRec = null, liveDb = null;
+const FAKE = qs.has('fake');
+if (FAKE) $('fakeBox').style.display = '';
+
+function setupAnalyser(src) {
+  an = ac.createAnalyser(); an.fftSize = 8192; an.smoothingTimeConstant = 0; src.connect(an);
+  fbuf = new Float32Array(an.frequencyBinCount); tbuf = new Float32Array(2048);
+  const df = ac.sampleRate / an.fftSize;
+  binMap = GF.map(f => { const a = f * 2 ** (-1 / 48), b = f * 2 ** (1 / 48); let lo = Math.ceil(a / df), hi = Math.floor(b / df); if (hi < lo) { lo = hi = Math.round(f / df); } return [lo, hi]; });
+}
+function startFake() {
+  ac = new (window.AudioContext || window.webkitAudioContext)();
+  const osc = ac.createOscillator(); osc.type = 'sawtooth';
+  const glide = () => { const t = ac.currentTime; osc.frequency.cancelScheduledValues(t); osc.frequency.setValueAtTime(100, t); osc.frequency.linearRampToValueAtTime(300, t + 2.5); osc.frequency.linearRampToValueAtTime(100, t + 5); };
+  glide(); setInterval(glide, 5000);
+  const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900; lp.Q.value = 0.5;
+  const shelf = ac.createBiquadFilter(); shelf.type = 'highshelf'; shelf.frequency.value = 600;
+  const notch = ac.createBiquadFilter(); notch.type = 'peaking'; notch.frequency.value = 525; notch.Q.value = 5;
+  const mode = () => {
+    const m = $('fakeMode').value;
+    shelf.gain.value = m === 'open' ? -5 : m === 'cong' ? -4 : 0; notch.gain.value = m === 'open' ? -8 : 0;
+  };
+  $('fakeMode').onchange = mode; mode();
+  const g = ac.createGain(); g.gain.value = 0.3;
+  osc.connect(lp); lp.connect(shelf); shelf.connect(notch); notch.connect(g); osc.start();
+  setupAnalyser(g);
+}
+$('bMic').onclick = async () => {
+  if (micOn) { stopMic(); return; }
+  if (FAKE) { startFake(); micOn = true; afterStart('模擬の音（のこぎり波を 100→300→100 Hz で動かす）'); return; }
+  if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+    $('pstat').textContent = 'マイクを使えませんでした';
+    $('micNote').textContent = 'このページは安全な接続（https:// か localhost）で開かれていないため、ブラウザがマイクを許可しません。';
+    return;
+  }
+  ac = new (window.AudioContext || window.webkitAudioContext)();      // iOS: create inside the tap
+  const resumed = ac.resume();
+  try {
+    // echo cancellation, noise suppression and automatic gain change the spectrum: ask for them off
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    await resumed; if (ac.state !== 'running') await ac.resume();
+    window.__stream = stream;
+    setupAnalyser(ac.createMediaStreamSource(stream));
+    micOn = true;
+    const st = stream.getAudioTracks()[0]?.getSettings?.() || {};
+    const off = ['echoCancellation', 'noiseSuppression', 'autoGainControl'].filter(k => st[k] === true);
+    afterStart(off.length ? `この端末では、音の自動処理（${off.join('、')}）を止められませんでした。スペクトルが少し変わることがあります。` : '');
+  } catch (e) {
+    try { ac?.close(); } catch (e2) {}
+    $('pstat').textContent = 'マイクを使えませんでした（' + (e && e.name ? e.name : 'エラー') + '）';
+    $('micNote').textContent = (e && e.name === 'NotAllowedError')
+      ? 'マイクの使用が許可されていません。ブラウザのサイト設定でマイクを許可してから、ページを再読み込みしてください。claude.ai のビューアやアプリ内ブラウザの中では使えないことがあります。'
+      : 'この表示環境ではマイクが使えません。';
+  }
+};
+function afterStart(note) {
+  $('bMic').textContent = 'マイクを止める'; $('bRec').disabled = false;
+  $('pstat').textContent = 'ハミングしてください（口を閉じて「んー」）';
+  $('micNote').textContent = note;
+}
+function stopMic() {
+  micOn = false; rec = null;
+  try { window.__stream?.getTracks().forEach(t => t.stop()); ac?.close(); } catch (e) {}
+  $('bMic').textContent = 'マイクを使う'; $('bRec').disabled = true; $('bRec').textContent = '録る';
+  $('pstat').textContent = 'マイクは停止中'; $('pv').innerHTML = '—<small>Hz</small>'; $('lv').style.width = '0';
+}
+function yin(x, sr) {
+  const W = x.length >> 1, tmin = Math.floor(sr / 450), tmax = Math.min(W - 1, Math.ceil(sr / 70));
+  const d = new Float32Array(tmax + 2);
+  for (let t = 1; t <= tmax + 1; t++) { let s = 0; for (let i = 0; i < W; i++) { const v = x[i] - x[i + t]; s += v * v; } d[t] = s; }
+  let run = 0; const dn = new Float32Array(tmax + 2); dn[0] = 1;
+  for (let t = 1; t <= tmax + 1; t++) { run += d[t]; dn[t] = d[t] * t / (run || 1); }
+  let tau = -1;
+  for (let t = tmin; t <= tmax; t++) { if (dn[t] < 0.15) { while (t + 1 <= tmax && dn[t + 1] < dn[t]) t++; tau = t; break; } }
+  if (tau < 0) return { f: 0, conf: 0 };
+  const a = dn[tau - 1], b = dn[tau], c = dn[tau + 1], sh = (a - c) / (2 * (a - 2 * b + c) || 1);
+  return { f: sr / (tau + (isFinite(sh) ? sh : 0)), conf: 1 - b };
+}
+function frameGrid() {                 // power on the grid for the current analyser frame
+  an.getFloatFrequencyData(fbuf);
+  const p = new Float64Array(N);
+  for (let i = 0; i < N; i++) { const [lo, hi] = binMap[i]; let s = 0; for (let k = lo; k <= hi; k++) s += 10 ** (fbuf[k] / 10); p[i] = s / (hi - lo + 1); }
+  return p;
+}
+$('bRec').onclick = () => {
+  if (!micOn) return;
+  if (rec) { finishRec(); return; }
+  rec = { t0: performance.now(), dur: +$('dur').value * 1000, sum: new Float64Array(N), n: 0, f0: [], skipped: 0 };
+  $('bRec').textContent = '止める'; $('saveBox').style.display = 'none';
+};
+function finishRec() {
+  const r = rec; rec = null; $('bRec').textContent = '録る';
+  if (!r || r.n < 10) { $('pstat').textContent = '声を拾えませんでした。もう少し大きく、マイクに近づけて録ってください。'; return; }
+  const db = Array.from(r.sum, v => +(10 * Math.log10(v / r.n)).toFixed(1));
+  const f0 = r.f0.slice().sort((a, b) => a - b), q = p => f0.length ? Math.round(f0[Math.floor((f0.length - 1) * p)]) : null;
+  lastRec = { db, frames: r.n, f0lo: q(0.05), f0hi: q(0.95), dur: Math.round(r.dur / 100) / 10, sr: ac.sampleRate, fake: FAKE ? $('fakeMode').value : undefined };
+  $('recInfo').textContent = `録れました：声を拾えたコマ ${r.n}、声の高さ ${lastRec.f0lo ?? '—'}〜${lastRec.f0hi ?? '—'} Hz。` + (lastRec.f0hi && lastRec.f0hi - lastRec.f0lo < 40 ? '高さがあまり動いていません。ゆっくり上げ下げすると谷が見えやすくなります。' : '');
+  $('saveBox').style.display = ''; renderChips();
+  if (FAKE && !$('label').value) $('label').value = { open: '模擬：自然口あり', closed: '模擬：自然口なし', cong: '模擬：鼻づまり' }[$('fakeMode').value];
+}
+function renderChips() {
+  const names = ['ふつう', '鼻がつまっている', '左の鼻をふさぐ', '右の鼻をふさぐ', ...new Set(store.map(s => s.label))];
+  $('chips').innerHTML = [...new Set(names)].slice(0, 10).map(n => `<button class="chip" data-n="${escapeHtml(n)}">${escapeHtml(n)}</button>`).join('');
+  $('chips').querySelectorAll('button').forEach(b => b.onclick = () => { $('label').value = b.dataset.n; });
+}
+const escapeHtml = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+$('bSave').onclick = () => {
+  if (!lastRec) return;
+  const label = ($('label').value || '').trim() || '名前なし';
+  store.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), label, t: new Date().toISOString(), show: true, ...lastRec });
+  saveStore(); lastRec = null; $('saveBox').style.display = 'none'; $('label').value = '';
+  renderInv();
+};
+$('bDiscard').onclick = () => { lastRec = null; $('saveBox').style.display = 'none'; };
+
+let lastT = 0;
+function loop(now) {
+  requestAnimationFrame(loop);
+  if (!micOn || !an) return;
+  if (now - lastT < 30) return; lastT = now;
+  an.getFloatTimeDomainData(tbuf);
+  let rms = 0; for (let i = 0; i < tbuf.length; i++) rms += tbuf[i] * tbuf[i]; rms = Math.sqrt(rms / tbuf.length);
+  $('lv').style.width = Math.min(100, rms * 600) + '%';
+  const p = frameGrid();
+  let voiced = false;
+  if (rms > 0.006) {
+    const r = yin(tbuf, ac.sampleRate);
+    if (r.f > 70 && r.f < 450 && r.conf > 0.8) { voiced = true; smoothF = smoothF ? smoothF * 0.7 + r.f * 0.3 : r.f; $('pv').innerHTML = `${Math.round(smoothF)}<small>Hz</small>`; if (rec) rec.f0.push(r.f); }
+  }
+  if (!voiced) smoothF = 0;
+  // live curve: exponential average of the power
+  const db = Array.from(p, v => 10 * Math.log10(v + 1e-20));
+  liveDb = liveDb ? liveDb.map((v, i) => 10 * Math.log10(0.75 * 10 ** (v / 10) + 0.25 * 10 ** (db[i] / 10))) : db;
+  if (rec) {
+    if (voiced) { for (let i = 0; i < N; i++) rec.sum[i] += p[i]; rec.n++; }
+    const left = Math.max(0, (rec.dur - (now - rec.t0)) / 1000);
+    $('pstat').textContent = `録っています… あと ${left.toFixed(1)} 秒（声を拾えたコマ ${rec.n}）`;
+    if (now - rec.t0 >= rec.dur) finishRec();
+  } else $('pstat').textContent = voiced ? 'ハミングを検出中' : 'ハミングしてください（口を閉じて「んー」）';
+  const series = [{ name: '今の音', short: '今', color: css('--axis'), y: smoothDb(liveDb), width: 1.5 }];
+  if (rec && rec.n) series.push({ name: '録っている平均', short: '平均', color: css('--s1'), y: smoothDb(Array.from(rec.sum, v => 10 * Math.log10(v / rec.n + 1e-20))) });
+  else if (lastRec) series.push({ name: '録った平均', short: '録った', color: css('--s1'), y: smoothDb(lastRec.db) });
+  live.set(series);
+  legend('lgLive', series.map(s => ({ name: s.name, color: s.color })).concat([{ name: '帯：上顎洞の反共鳴の目安 400〜1100 Hz', color: css('--band') }]));
+}
+requestAnimationFrame(loop);
+
+// ---------- inventory ----------
+function colorOf(k) { const p = palette(); return p[k % p.length]; }
+function renderInv() {
+  const box = $('inv');
+  if (!store.length) { box.innerHTML = '<div class="empty">まだ記録がありません。上で録って「記録する」を押すと、ここに並びます。</div>'; }
+  else box.innerHTML = store.map((s, k) => {
+    const d = new Date(s.t), when = `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    return `<div class="inv-row"><label class="ck"><input type="checkbox" data-k="${k}" ${s.show ? 'checked' : ''}><span class="sw" style="background:${colorOf(k)}"></span></label>
+      <div><div>#${k + 1} ${escapeHtml(s.label)}</div><div class="meta">${when}・${s.dur} 秒・声 ${s.f0lo ?? '—'}〜${s.f0hi ?? '—'} Hz・${s.frames} コマ</div></div>
+      <button data-del="${k}" aria-label="消す">消す</button></div>`;
+  }).join('');
+  box.querySelectorAll('input[data-k]').forEach(c => c.onchange = () => { store[+c.dataset.k].show = c.checked; saveStore(); drawInv(); });
+  box.querySelectorAll('button[data-del]').forEach(b => b.onclick = () => {
+    const s = store[+b.dataset.del];
+    if (!confirm(`「${s.label}」の記録を消しますか？（元に戻せません）`)) return;
+    store.splice(+b.dataset.del, 1); saveStore(); renderInv();
+  });
+  drawInv(); fillSelects(); drawDiff(); renderChips();
+}
+function drawInv() {
+  const ser = store.map((s, k) => ({ s, k })).filter(o => o.s.show).map(o => ({ name: `#${o.k + 1} ${o.s.label}`, short: `#${o.k + 1}`, color: colorOf(o.k), y: prep(o.s.db), dash: o.k % 8 >= 4 }));
+  invC.set(ser);
+  legend('lgInv', ser.map(s => ({ name: s.name, color: s.color, dash: s.dash })));
+}
+function groups() {
+  const m = new Map();
+  for (const s of store) { if (!m.has(s.label)) m.set(s.label, []); m.get(s.label).push(s); }
+  return m;
+}
+function fillSelects() {
+  const g = groups(), names = [...g.keys()];
+  for (const id of ['selA', 'selB']) {
+    const sel = $(id), cur = sel.value;
+    sel.innerHTML = names.map(n => `<option value="${escapeHtml(n)}">${escapeHtml(n)}（${g.get(n).length}）</option>`).join('');
+    if (names.includes(cur)) sel.value = cur;
+  }
+  if (names.length >= 2 && $('selA').value === $('selB').value) $('selB').value = names.find(n => n !== $('selA').value);
+}
+function groupStats(list) {
+  const ys = list.map(s => prep(s.db)), n = ys.length;
+  const mean = GF.map((_, i) => ys.reduce((a, y) => a + y[i], 0) / n);
+  const sd = GF.map((_, i) => n > 1 ? Math.sqrt(ys.reduce((a, y) => a + (y[i] - mean[i]) ** 2, 0) / (n - 1)) : null);
+  return { mean, sd, n };
+}
+function drawDiff() {
+  const g = groups(), a = $('selA').value, b = $('selB').value, t = $('tDiff');
+  const model = [
+    { name: 'モデル：両側の自然口が閉じたら（閉 − 開）', short: '洞（計算）', color: css('--s2'), y: MODEL.closed, dash: true },
+    { name: 'モデル：鼻づまり（つまる − ふつう）', short: '鼻づまり（計算）', color: css('--s3'), y: MODEL.cong, dash: true },
+  ];
+  if (!g.has(a) || !g.has(b) || a === b) {
+    diffC.set(model); legend('lgDiff', model.map(s => ({ name: s.name, color: s.color, dash: true })));
+    t.innerHTML = ''; $('diffNote').textContent = '名前の違う記録が 2 つ以上あると、A − B を表示します。それまでは計算の形だけを示します。';
+    return;
+  }
+  const A = groupStats(g.get(a)), B = groupStats(g.get(b));
+  const d = GF.map((_, i) => A.mean[i] - B.mean[i]);
+  const unc = (A.n > 1 && B.n > 1) ? GF.map((_, i) => Math.sqrt(A.sd[i] ** 2 / A.n + B.sd[i] ** 2 / B.n)) : null;
+  const main = { name: `${a} − ${b}`, short: 'A − B', color: css('--s1'), y: d, band: unc, width: 2.5 };
+  diffC.set([main, ...model]);
+  legend('lgDiff', [{ name: main.name + (unc ? '（帯：平均の差の不確かさ ±1σ）' : ''), color: main.color }, ...model.map(s => ({ name: s.name, color: s.color, dash: true }))]);
+  const f1 = v => { if (v == null) return '—'; const r = Math.round(v * 10) / 10; return r === 0 ? '0.0' : (r > 0 ? '+' : '') + r.toFixed(1); };
+  t.innerHTML = '<tr><th>帯</th><th class="num">A − B</th><th class="num">±1σ</th><th class="num">計算：洞（閉 − 開）</th><th class="num">計算：鼻づまり</th></tr>' +
+    TABLE_BANDS.map(([lo, hi]) => `<tr><td>${lo}〜${hi} Hz</td><td class="num">${f1(bandMean(d, lo, hi))}</td><td class="num">${unc ? bandMean(unc, lo, hi).toFixed(1) : '—'}</td><td class="num">${f1(bandMean(MODEL.closed, lo, hi))}</td><td class="num">${f1(bandMean(MODEL.cong, lo, hi))}</td></tr>`).join('');
+  $('diffNote').textContent = (unc ? '' : 'ばらつきの幅は、A と B がどちらも 2 回以上録ってあると出ます。') +
+    '差が ±1σ の帯より小さいところは、取り直しのばらつきと区別できません。150〜400 Hz は大きさをそろえた帯なので、差はほぼ 0 になります。';
+}
+$('selA').onchange = drawDiff; $('selB').onchange = drawDiff;
+$('smooth').onchange = () => { drawInv(); drawDiff(); };
+$('norm').onchange = () => { drawInv(); drawDiff(); };
+
+// ---------- export / import ----------
+$('bExport').onclick = () => {
+  const blob = new Blob([JSON.stringify({ what: 'nasal-spectrum records (dist/nasal-spectrum.html)', grid_hz: { fmin: FMIN, per_octave: 24, n: N }, records: store }, null, 1)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = `nasal-spectrum-${new Date().toISOString().slice(0, 10)}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+$('bImportBtn').onclick = () => $('fImport').click();
+$('fImport').onchange = async () => {
+  const f = $('fImport').files[0]; if (!f) return;
+  try {
+    const j = JSON.parse(await f.text()), recs = Array.isArray(j) ? j : j.records;
+    if (!Array.isArray(recs)) throw new Error('records がありません');
+    const have = new Set(store.map(s => s.id)); let added = 0;
+    for (const r of recs) if (r && Array.isArray(r.db) && r.db.length === N && !have.has(r.id)) { store.push({ ...r, label: String(r.label || '名前なし').slice(0, 40) }); added++; }
+    saveStore(); renderInv(); $('storeNote').textContent = `${added} 件を読み込みました。`;
+  } catch (e) { $('storeNote').textContent = '読み込めませんでした（' + e.message + '）。'; }
+  $('fImport').value = '';
+};
+
+loadStore(); renderInv();
+legend('lgLive', [{ name: '帯：上顎洞の反共鳴の目安 400〜1100 Hz', color: css('--band') }]);
+live.set([]);
+addEventListener('resize', () => { live.draw(); invC.draw(); diffC.draw(); });
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { drawInv(); drawDiff(); live.draw(); });
+})();
+</script>
+</body>
+</html>

@@ -17,3 +17,4 @@
   - 篩骨洞の容積（前群 4.33〜4.92、後群 3.01〜3.47 cm³）：Rom J Rhinol 2017, doi:10.1515/rjr-2017-0020。篩骨蜂巣は片側平均 9 室（4〜17）。
 - 気道の液膜が半径の約 12% を超えると液体の栓：https://pmc.ncbi.nlm.nih.gov/articles/PMC8074672
 - 形状データ：NasalSeg（Zhang ら, Scientific Data 2024, CC BY 4.0）https://doi.org/10.5281/zenodo.13893419
+- 副鼻腔の音響（鼻の音の反共鳴）：Dang J, Honda K. Acoustic characteristics of the human paranasal sinuses derived from transmission characteristic measurement and morphological observation. J Acoust Soc Am 1996;100(5):3374–3383. doi:10.1121/1.416978。本文は ATR 技術報告 TR-H-0179（https://results.atr.jp/35th/techreport/TR-H-0179/ 、スキャン）と、同じ内容の PDF（https://epub.ub.uni-muenchen.de/57307/1/Contribution_of_paranasal_sinuses_to_the_acoustic_properties_of_the_nasal_tract.pdf 、2026-11-25 にテキストを抽出して確認）。3 人で上顎洞の反共鳴 400〜1100 Hz（左右の差あり）、上顎洞の共鳴器 552 Hz・帯域 108 Hz。そこで引かれている Koyama 1966、Lindqvist-Gauffin & Sundberg 1976、Takeuchi ら 1977、Masuda 1992、Maeda 1982 は原典未確認。

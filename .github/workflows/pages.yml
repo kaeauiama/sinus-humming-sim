@@ -25,7 +25,8 @@ jobs:
         run: |
           mkdir _site
           cp site/index.html _site/
-          for f in hum-3d hum-map sinus3d-integrated verify-rounding; do cp "dist/$f.html" _site/; done
+          for f in hum-3d hum-map nasal-spectrum sinus3d-integrated verify-rounding; do cp "dist/$f.html" _site/; done
+          cp dist/apple-touch-icon.png dist/favicon-32.png dist/icon-192.png dist/icon-512.png _site/
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
